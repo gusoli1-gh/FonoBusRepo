@@ -1,0 +1,39 @@
+name: Alerta FonoBus
+
+on:
+  schedule:
+    # Cada 15 min entre las 19:00 y las 06:59 hora Argentina (22:00-09:59 UTC).
+    # (Limitado para no pasarse de los 2000 min/mes gratis de repos privados.)
+    - cron: "*/15 22-23 * * *"
+    - cron: "*/15 0-9 * * *"
+  workflow_dispatch: {}   # botón "Run workflow" para probar a mano
+
+concurrency:
+  group: alerta
+  cancel-in-progress: false
+
+jobs:
+  chequear:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Recuperar estado
+        uses: actions/cache/restore@v4
+        with:
+          path: estado.json
+          key: estado-${{ github.run_id }}
+          restore-keys: estado-
+      - run: pip install requests
+      - name: Chequear disponibilidad
+        env:
+          FONOBUS_TOKEN: ${{ secrets.FONOBUS_TOKEN }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python check.py
+      - name: Guardar estado
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: estado.json
+          key: estado-${{ github.run_id }}
