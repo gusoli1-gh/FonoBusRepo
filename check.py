@@ -21,7 +21,7 @@ URL = "https://fonobus.n1servers.com.ar/api/v2/servicios_futuro"
 # Recorridos que pasan por Barcala y José María Paz (Padua por Barcala): 80 = 9 de Julio/Corrientes/Bajo,
 # 135 = 9 de Julio, 136 = Bajo Porteño.
 RECORRIDOS = [int(x) for x in os.environ.get("RECORRIDOS", "80,135,136").split(",")]
-HORA_DESDE = os.environ.get("HORA_DESDE", "06:30")
+HORA_DESDE = os.environ.get("HORA_DESDE", "06:00")
 HORA_HASTA = os.environ.get("HORA_HASTA", "07:00")
 ESTADO = "estado.json"   # ids ya avisados (persistido con actions/cache)
 
