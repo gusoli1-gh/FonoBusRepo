@@ -7,6 +7,7 @@ Tokens: secrets FONOBUS_TOKEN, TELEGRAM_TOKEN, TELEGRAM_CHAT_ID.
 import json
 import os
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 
 import requests
@@ -27,13 +28,22 @@ def fecha_objetivo() -> str:
     return os.environ.get("FECHA") or dia.isoformat()
 
 
-def avisar(texto: str) -> None:
-    r = requests.post(
-        f"https://api.telegram.org/bot{os.environ['TELEGRAM_TOKEN']}/sendMessage",
-        data={"chat_id": os.environ["TELEGRAM_CHAT_ID"], "text": texto},
-        timeout=15,
-    )
-    print("Telegram:", r.status_code)
+def avisar(texto: str) -> bool:
+    """Manda el mensaje por Telegram. Reintenta 3 veces; devuelve True si salió."""
+    for intento in range(1, 4):
+        try:
+            r = requests.post(
+                f"https://api.telegram.org/bot{os.environ['TELEGRAM_TOKEN']}/sendMessage",
+                data={"chat_id": os.environ["TELEGRAM_CHAT_ID"], "text": texto},
+                timeout=(10, 40),
+            )
+            print(f"Telegram intento {intento}: {r.status_code} {r.text[:200]}")
+            if r.ok:
+                return True
+        except requests.RequestException as e:
+            print(f"Telegram intento {intento} falló: {e}")
+        time.sleep(5 * intento)
+    return False
 
 
 def main() -> int:
@@ -66,13 +76,16 @@ def main() -> int:
 
     libres = [s for s in servicios if s[2]]
     nuevos = [s for s in libres if s[1] not in avisados]
+    enviado = True
     if nuevos:
         lineas = "\n".join(f"• {h}" for h, _, _, _ in nuevos)
-        avisar(f"🚌 FonoBus: ¡hay lugar! ({fecha})\nPadua → {nuevos[0][3]}\n{lineas}\nReservá ya en la app.")
+        enviado = avisar(f"🚌 FonoBus: ¡hay lugar! ({fecha})\nPadua → {nuevos[0][3]}\n{lineas}\nReservá ya en la app.")
 
-    # Guardamos solo los que siguen libres: si se llenan y se liberan de nuevo, vuelve a avisar.
-    json.dump(sorted(s[1] for s in libres), open(ESTADO, "w"))
-    return 0
+    # Guardamos los que siguen libres y ya fueron avisados (si el aviso falló, se reintenta en la próxima corrida).
+    # Si un servicio se llena y se libera de nuevo, vuelve a avisar.
+    guardar = {s[1] for s in libres} if enviado else {s[1] for s in libres} & avisados
+    json.dump(sorted(guardar), open(ESTADO, "w"))
+    return 0 if enviado else 1
 
 
 if __name__ == "__main__":
