@@ -11,6 +11,11 @@ import time
 from datetime import datetime, timedelta, timezone
 
 import requests
+import socket
+import urllib3.util.connection as _u3conn
+
+# Los runners de GitHub a veces no llegan a Telegram por IPv6: forzamos IPv4.
+_u3conn.allowed_gai_family = lambda: socket.AF_INET
 
 URL = "https://fonobus.n1servers.com.ar/api/v2/servicios_futuro"
 RECORRIDO = int(os.environ.get("RECORRIDO", "80"))
