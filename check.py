@@ -79,6 +79,10 @@ def main() -> int:
     servicios.sort()
     print(fecha, " ".join(f"{h}{'✅' if p else '❌'}({d})" for h, _, p, d in servicios) or "(sin servicios en rango)")
 
+    if os.environ.get("PRUEBA") == "true":
+        estado = "\n".join(f"{'✅' if p else '❌'} {h} → {d}" for h, _, p, d in servicios) or "(sin servicios en la franja)"
+        avisar(f"🧪 Prueba de FonobusAvisoBot\nServicios del {fecha} entre {HORA_DESDE} y {HORA_HASTA}:\n{estado}")
+
     try:
         avisados = set(json.load(open(ESTADO)))
     except Exception:

@@ -6,7 +6,12 @@ on:
     # Repo público: los minutos de Actions son gratis e ilimitados.
     - cron: "*/5 22-23 * * *"
     - cron: "*/5 0-9 * * *"
-  workflow_dispatch: {}   # botón "Run workflow" para probar a mano
+  workflow_dispatch:      # botón "Run workflow" para probar a mano
+    inputs:
+      prueba:
+        description: "Mandar mensaje de prueba a Telegram con el estado actual"
+        type: boolean
+        default: false
 
 concurrency:
   group: alerta
@@ -30,6 +35,7 @@ jobs:
           FONOBUS_TOKEN: ${{ secrets.FONOBUS_TOKEN }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          PRUEBA: ${{ inputs.prueba }}
         run: python check.py
       - name: Guardar estado
         if: always()
