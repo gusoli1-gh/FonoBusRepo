@@ -1,6 +1,6 @@
 """
 Chequeo único de disponibilidad FonoBus (lo ejecuta GitHub Actions).
-Recorrido 80: PADUA POR BARCALA -> 9 DE JULIO / CORRIENTES / BAJO.
+Recorridos desde Padua por Barcala (parada Barcala y José María Paz), cualquier destino.
 Avisa por Telegram cuando un servicio entre HORA_DESDE y HORA_HASTA tiene puedeReservar=true.
 Tokens: secrets FONOBUS_TOKEN, TELEGRAM_TOKEN, TELEGRAM_CHAT_ID.
 """
@@ -18,8 +18,10 @@ import urllib3.util.connection as _u3conn
 _u3conn.allowed_gai_family = lambda: socket.AF_INET
 
 URL = "https://fonobus.n1servers.com.ar/api/v2/servicios_futuro"
-RECORRIDO = int(os.environ.get("RECORRIDO", "80"))
-HORA_DESDE = os.environ.get("HORA_DESDE", "06:00")
+# Recorridos que pasan por Barcala y José María Paz (Padua por Barcala): 80 = 9 de Julio/Corrientes/Bajo,
+# 135 = 9 de Julio, 136 = Bajo Porteño.
+RECORRIDOS = [int(x) for x in os.environ.get("RECORRIDOS", "80,135,136").split(",")]
+HORA_DESDE = os.environ.get("HORA_DESDE", "06:30")
 HORA_HASTA = os.environ.get("HORA_HASTA", "07:00")
 ESTADO = "estado.json"   # ids ya avisados (persistido con actions/cache)
 
@@ -59,20 +61,23 @@ def main() -> int:
         "Content-Type": "application/json",
         "Accept-Language": "es-419,es;q=0.9",
     }
-    r = requests.get(URL, params={"date": fecha, "route": RECORRIDO}, headers=headers, timeout=20)
-    if r.status_code in (401, 403):
-        avisar(f"⚠️ FonoBus rechazó el token ({r.status_code}). Hay que capturar uno nuevo.")
-        return 1
-    r.raise_for_status()
-
     servicios = []
-    for s in r.json().get("data", []):
-        h = s["hora"]
-        hora = f"{h['hour']:02d}:{h['minute']:02d}"
-        if HORA_DESDE <= hora <= HORA_HASTA:
-            servicios.append((hora, s["id"], bool(s.get("puedeReservar")), s.get("ramal", {}).get("destino", "")))
+    for rec in RECORRIDOS:
+        r = requests.get(URL, params={"date": fecha, "route": rec}, headers=headers, timeout=30)
+        if r.status_code in (401, 403):
+            avisar(f"⚠️ FonoBus rechazó el token ({r.status_code}). Hay que capturar uno nuevo.")
+            return 1
+        if not r.ok:
+            print(f"Recorrido {rec}: HTTP {r.status_code}, lo salteo")
+            continue
+        for s in r.json().get("data", []):
+            h = s["hora"]
+            hora = f"{h['hour']:02d}:{h['minute']:02d}"
+            if HORA_DESDE <= hora <= HORA_HASTA:
+                destino = s.get("ramal", {}).get("destino", str(rec)).title()
+                servicios.append((hora, s["id"], bool(s.get("puedeReservar")), destino))
     servicios.sort()
-    print(fecha, " ".join(f"{h}{'✅' if p else '❌'}" for h, _, p, _ in servicios) or "(sin servicios en rango)")
+    print(fecha, " ".join(f"{h}{'✅' if p else '❌'}({d})" for h, _, p, d in servicios) or "(sin servicios en rango)")
 
     try:
         avisados = set(json.load(open(ESTADO)))
@@ -83,8 +88,8 @@ def main() -> int:
     nuevos = [s for s in libres if s[1] not in avisados]
     enviado = True
     if nuevos:
-        lineas = "\n".join(f"• {h}" for h, _, _, _ in nuevos)
-        enviado = avisar(f"🚌 FonoBus: ¡hay lugar! ({fecha})\nPadua → {nuevos[0][3]}\n{lineas}\nReservá ya en la app.")
+        lineas = "\n".join(f"• {h} → {d}" for h, _, _, d in nuevos)
+        enviado = avisar(f"🚌 FonoBus: ¡hay lugar! ({fecha})\nSubida: Barcala y José María Paz\n{lineas}\nReservá ya en la app.")
 
     # Guardamos los que siguen libres y ya fueron avisados (si el aviso falló, se reintenta en la próxima corrida).
     # Si un servicio se llena y se libera de nuevo, vuelve a avisar.
