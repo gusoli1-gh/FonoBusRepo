@@ -74,13 +74,14 @@ def main() -> int:
             h = s["hora"]
             hora = f"{h['hour']:02d}:{h['minute']:02d}"
             if HORA_DESDE <= hora <= HORA_HASTA:
-                destino = s.get("ramal", {}).get("destino", str(rec)).title()
+                ram = s.get("ramal", {})
+                destino = f"{ram.get('origen', '?').title()} → {ram.get('destino', str(rec)).title()}"
                 servicios.append((hora, s["id"], bool(s.get("puedeReservar")), destino))
     servicios.sort()
     print(fecha, " ".join(f"{h}{'✅' if p else '❌'}({d})" for h, _, p, d in servicios) or "(sin servicios en rango)")
 
     if os.environ.get("PRUEBA") == "true":
-        estado = "\n".join(f"{'✅' if p else '❌'} {h} → {d}" for h, _, p, d in servicios) or "(sin servicios en la franja)"
+        estado = "\n".join(f"{'✅' if p else '❌'} {h} | {d}" for h, _, p, d in servicios) or "(sin servicios en la franja)"
         avisar(f"🧪 Prueba de FonobusAvisoBot\nServicios del {fecha} entre {HORA_DESDE} y {HORA_HASTA}:\n{estado}")
 
     try:
@@ -92,8 +93,8 @@ def main() -> int:
     nuevos = [s for s in libres if s[1] not in avisados]
     enviado = True
     if nuevos:
-        lineas = "\n".join(f"• {h} → {d}" for h, _, _, d in nuevos)
-        enviado = avisar(f"🚌 FonoBus: ¡hay lugar! ({fecha})\nSubida: Barcala y José María Paz\n{lineas}\nReservá ya en la app.")
+        lineas = "\n".join(f"• {h} | {d}" for h, _, _, d in nuevos)
+        enviado = avisar(f"🚌 FonoBus: ¡hay lugar! ({fecha})\n{lineas}\nReservá ya en la app.")
 
     # Guardamos los que siguen libres y ya fueron avisados (si el aviso falló, se reintenta en la próxima corrida).
     # Si un servicio se llena y se libera de nuevo, vuelve a avisar.

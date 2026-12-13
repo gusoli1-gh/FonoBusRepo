@@ -36,6 +36,8 @@ jobs:
           FECHA: "2026-12-14"
           HORA_DESDE: "06:30"
           HORA_HASTA: "07:00"
+          # Todos los ramales hacia Capital (Padua por Barcala, Ituzaingó/Castelar por Santa Rosa, Morón/Haedo/Ramos)
+          RECORRIDOS: "70,75,80,81,85,131,135,136,138,142"
           HASTA: "2026-12-14T07:00"
         run: |
           fin=$(( $(date +%s) + 340*60 ))
