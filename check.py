@@ -53,52 +53,62 @@ def avisar(texto: str) -> bool:
     return False
 
 
+def consultas():
+    """Lista de (fecha, recorridos, desde, hasta). Si hay CONSULTAS (JSON) la usa; si no, el modo simple."""
+    if os.environ.get("CONSULTAS"):
+        out = []
+        for c in json.loads(os.environ["CONSULTAS"]):
+            for f in c["fechas"]:
+                out.append((f, c["recorridos"], c["desde"], c["hasta"]))
+        return out
+    return [(fecha_objetivo(), RECORRIDOS, HORA_DESDE, HORA_HASTA)]
+
+
 def main() -> int:
-    fecha = fecha_objetivo()
     headers = {
         "Authorization": f"Bearer {os.environ['FONOBUS_TOKEN']}",
         "Accept": "application/json",
         "Content-Type": "application/json",
         "Accept-Language": "es-419,es;q=0.9",
     }
-    servicios = []
-    for rec in RECORRIDOS:
-        r = requests.get(URL, params={"date": fecha, "route": rec}, headers=headers, timeout=30)
-        if r.status_code in (401, 403):
-            avisar(f"⚠️ FonoBus rechazó el token ({r.status_code}). Hay que capturar uno nuevo.")
-            return 1
-        if not r.ok:
-            print(f"Recorrido {rec}: HTTP {r.status_code}, lo salteo")
-            continue
-        for s in r.json().get("data", []):
-            h = s["hora"]
-            hora = f"{h['hour']:02d}:{h['minute']:02d}"
-            if HORA_DESDE <= hora <= HORA_HASTA:
-                ram = s.get("ramal", {})
-                destino = f"{ram.get('origen', '?').title()} → {ram.get('destino', str(rec)).title()}"
-                servicios.append((hora, s["id"], bool(s.get("puedeReservar")), destino))
+    ahora = datetime.now(ART).strftime("%Y-%m-%d %H:%M")
+    servicios = []   # (fecha, hora, clave, libre, descripcion)
+    for fecha, recs, desde, hasta in consultas():
+        if f"{fecha} {hasta}" < ahora:
+            continue   # esa franja ya pasó
+        for rec in recs:
+            r = requests.get(URL, params={"date": fecha, "route": rec}, headers=headers, timeout=30)
+            if r.status_code in (401, 403):
+                avisar(f"⚠️ FonoBus rechazó el token ({r.status_code}). Hay que capturar uno nuevo.")
+                return 1
+            if not r.ok:
+                print(f"{fecha} recorrido {rec}: HTTP {r.status_code}, lo salteo")
+                continue
+            for s in r.json().get("data", []):
+                h = s["hora"]
+                hora = f"{h['hour']:02d}:{h['minute']:02d}"
+                if desde <= hora <= hasta and f"{fecha} {hora}" >= ahora:
+                    ram = s.get("ramal", {})
+                    desc = f"{ram.get('origen', '?').title()} → {ram.get('destino', str(rec)).title()}"
+                    servicios.append((fecha, hora, f"{fecha}:{s['id']}", bool(s.get("puedeReservar")), desc))
     servicios.sort()
-    print(fecha, " ".join(f"{h}{'✅' if p else '❌'}({d})" for h, _, p, d in servicios) or "(sin servicios en rango)")
-
-    if os.environ.get("PRUEBA") == "true":
-        estado = "\n".join(f"{'✅' if p else '❌'} {h} | {d}" for h, _, p, d in servicios) or "(sin servicios en la franja)"
-        avisar(f"🧪 Prueba de FonobusAvisoBot\nServicios del {fecha} entre {HORA_DESDE} y {HORA_HASTA}:\n{estado}")
+    print(ahora, " ".join(f"{f[5:]} {h}{'✅' if p else '❌'}" for f, h, _, p, _ in servicios) or "(sin servicios en rango)")
 
     try:
         avisados = set(json.load(open(ESTADO)))
     except Exception:
         avisados = set()
 
-    libres = [s for s in servicios if s[2]]
-    nuevos = [s for s in libres if s[1] not in avisados]
+    libres = [s for s in servicios if s[3]]
+    nuevos = [s for s in libres if s[2] not in avisados]
     enviado = True
     if nuevos:
-        lineas = "\n".join(f"• {h} | {d}" for h, _, _, d in nuevos)
-        enviado = avisar(f"🚌 FonoBus: ¡hay lugar! ({fecha})\n{lineas}\nReservá ya en la app.")
+        dias = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
+        lineas = "\n".join(
+            f"• {dias[datetime.fromisoformat(f).weekday()]} {f[8:]}/{f[5:7]} {h} | {d}" for f, h, _, _, d in nuevos)
+        enviado = avisar(f"🚌 FonoBus: ¡hay lugar!\n{lineas}\nReservá ya en la app.")
 
-    # Guardamos los que siguen libres y ya fueron avisados (si el aviso falló, se reintenta en la próxima corrida).
-    # Si un servicio se llena y se libera de nuevo, vuelve a avisar.
-    guardar = {s[1] for s in libres} if enviado else {s[1] for s in libres} & avisados
+    guardar = {s[2] for s in libres} if enviado else {s[2] for s in libres} & avisados
     json.dump(sorted(guardar), open(ESTADO, "w"))
     return 0 if enviado else 1
 

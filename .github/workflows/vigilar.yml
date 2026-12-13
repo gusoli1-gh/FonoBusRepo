@@ -33,12 +33,14 @@ jobs:
           FONOBUS_TOKEN: ${{ secrets.FONOBUS_TOKEN }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          FECHA: "2026-12-14"
-          HORA_DESDE: "06:00"
-          HORA_HASTA: "07:30"
-          # Todos los ramales hacia Capital (Padua por Barcala, Ituzaingó/Castelar por Santa Rosa, Morón/Haedo/Ramos)
-          RECORRIDOS: "70,75,80,81,85,131,135,136,138,142"
-          HASTA: "2026-12-14T07:30"
+          # Ida a Capital: todos los ramales, 6:00-7:30 (lun 14, jue 17, vie 18).
+          # Vuelta a Padua por Barcala: 17:00-18:00 (lun 14, mié 16, jue 17, vie 18).
+          CONSULTAS: >-
+            [{"fechas": ["2026-12-14", "2026-12-17", "2026-12-18"],
+              "recorridos": [70, 75, 80, 81, 85, 131, 135, 136, 138, 142], "desde": "06:00", "hasta": "07:30"},
+             {"fechas": ["2026-12-14", "2026-12-16", "2026-12-17", "2026-12-18"],
+              "recorridos": [119, 123, 127], "desde": "17:00", "hasta": "18:00"}]
+          HASTA: "2026-12-18T18:00"
         run: |
           fin=$(( $(date +%s) + 340*60 ))
           while [ $(date +%s) -lt $fin ]; do
