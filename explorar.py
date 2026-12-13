@@ -6,7 +6,8 @@ URL = "https://fonobus.n1servers.com.ar/api/v2/servicios_futuro"
 H = {"Authorization": f"Bearer {os.environ['FONOBUS_TOKEN']}", "Accept": "application/json"}
 fecha = os.environ.get("FECHA", "2026-12-14")
 primero = True
-for rec in range(1, 301):
+RECS = [int(x) for x in os.environ["RECORRIDOS"].split(",")] if os.environ.get("RECORRIDOS") else range(1, 301)
+for rec in RECS:
     try:
         r = requests.get(URL, params={"date": fecha, "route": rec}, headers=H, timeout=20)
     except Exception as e:

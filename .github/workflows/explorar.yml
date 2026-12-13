@@ -10,3 +10,4 @@ jobs:
       - run: python explorar.py
         env:
           FONOBUS_TOKEN: ${{ secrets.FONOBUS_TOKEN }}
+          RECORRIDOS: "80,135,136"
