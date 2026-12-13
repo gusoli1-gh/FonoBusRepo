@@ -1,0 +1,12 @@
+name: Explorar recorridos
+on: workflow_dispatch
+jobs:
+  e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install requests
+      - run: python explorar.py
+        env:
+          FONOBUS_TOKEN: ${{ secrets.FONOBUS_TOKEN }}
