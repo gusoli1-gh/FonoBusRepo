@@ -1,0 +1,58 @@
+name: Vigilar FonoBus (bucle)
+
+# Plan B: los cron de GitHub no están disparando. Este workflow se lanza una vez,
+# chequea cada 3 minutos durante ~5h40m y al terminar se relanza solo,
+# hasta la hora límite (HASTA, hora Argentina).
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: vigilar
+  cancel-in-progress: false
+
+jobs:
+  vigilar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - name: Recuperar estado
+        uses: actions/cache/restore@v4
+        with:
+          path: estado.json
+          key: vig-${{ github.run_id }}
+          restore-keys: vig-
+      - run: pip install requests
+      - name: Bucle de chequeo
+        env:
+          FONOBUS_TOKEN: ${{ secrets.FONOBUS_TOKEN }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          FECHA: "2026-12-14"
+          HORA_DESDE: "06:30"
+          HORA_HASTA: "07:00"
+          HASTA: "2026-12-14T07:00"
+        run: |
+          fin=$(( $(date +%s) + 340*60 ))
+          while [ $(date +%s) -lt $fin ]; do
+            ahora=$(TZ=America/Argentina/Buenos_Aires date +%Y-%m-%dT%H:%M)
+            if [[ "$ahora" > "$HASTA" ]]; then echo "Llegó la hora límite"; echo "TERMINADO=1" >> $GITHUB_ENV; break; fi
+            python check.py || true
+            sleep 180
+          done
+      - name: Guardar estado
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: estado.json
+          key: vig-${{ github.run_id }}
+      - name: Relanzarse
+        if: always() && env.TERMINADO != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run vigilar.yml -R ${{ github.repository }} --ref main
