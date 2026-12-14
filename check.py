@@ -106,7 +106,16 @@ def main() -> int:
         dias = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
         lineas = "\n".join(
             f"• {dias[datetime.fromisoformat(f).weekday()]} {f[8:]}/{f[5:7]} {h} | {d}" for f, h, _, _, d in nuevos)
-        enviado = avisar(f"🚌 FonoBus: ¡hay lugar!\n{lineas}\nReservá ya en la app.")
+        # Telegram acepta hasta 4096 caracteres por mensaje: partimos en varios si hace falta.
+        enviado = True
+        bloque = ""
+        for linea in lineas.split("\n"):
+            if len(bloque) + len(linea) > 3500:
+                enviado = avisar(f"🚌 FonoBus: ¡hay lugar!\n{bloque}") and enviado
+                bloque = ""
+            bloque += linea + "\n"
+        if bloque:
+            enviado = avisar(f"🚌 FonoBus: ¡hay lugar!\n{bloque}Reservá ya en la app.") and enviado
 
     guardar = {s[2] for s in libres} if enviado else {s[2] for s in libres} & avisados
     json.dump(sorted(guardar), open(ESTADO, "w"))
